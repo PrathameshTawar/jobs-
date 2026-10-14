@@ -1,34 +1,41 @@
 {
-  "name": "playwright-core",
-  "version": "1.62.1",
-  "description": "A high-level API to automate web browsers",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/microsoft/playwright.git"
+  "name": "signalforge-job-assistant",
+  "version": "2.0.0",
+  "description": "Human-in-the-loop AI job search assistant, opportunity ranker, and application lifecycle tracker with response-rate analytics.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dashboard": "node server.js",
+    "test": "node --test tests/**/*.test.js",
+    "gui": "node server.js",
+    "refresh": "node bots/naukri-profile-refresh.js",
+    "login": "node bots/naukri-profile-refresh.js login",
+    "apply:naukri": "node bots/naukri-auto-apply.js --visible",
+    "apply:linkedin": "node bots/linkedin-auto-apply.js --visible",
+    "apply:indeed": "node bots/indeed-auto-apply.js --visible",
+    "apply:wellfound": "node bots/wellfound-auto-apply.js --visible",
+    "apply:target": "node bots/target-companies-apply.js --visible",
+    "apply:dry-run": "node bots/naukri-auto-apply.js --dry-run --visible",
+    "setup-task": "powershell -ExecutionPolicy Bypass -File setup-task.ps1",
+    "remove-task": "powershell -ExecutionPolicy Bypass -File setup-task.ps1 -Remove"
   },
-  "homepage": "https://playwright.dev",
-  "engines": {
-    "node": ">=20"
-  },
-  "author": {
-    "name": "Microsoft Corporation"
-  },
-  "license": "Apache-2.0",
-  "exports": {
-    ".": {
-      "types": "./index.d.ts",
-      "import": "./index.mjs",
-      "require": "./index.js",
-      "default": "./index.js"
-    },
-    "./package.json": "./package.json",
-    "./lib/bootstrap": "./lib/bootstrap.js",
-    "./lib/coreBundle": "./lib/coreBundle.js",
-    "./lib/utilsBundle": "./lib/utilsBundle.js",
-    "./lib/tools/cli-client/program": "./lib/tools/cli-client/program.js"
-  },
-  "bin": {
-    "playwright-core": "cli.js"
-  },
-  "types": "types/types.d.ts"
+  "keywords": [
+    "job-search",
+    "ai-assistant",
+    "human-in-the-loop",
+    "application-tracker",
+    "response-rate-analytics",
+    "playwright",
+    "sqlite",
+    "gemini"
+  ],
+  "author": "Ankit Baghel",
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^13.0.3",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "nodemailer": "^10.1.0",
+    "playwright-core": "^1.61.1"
+  }
 }

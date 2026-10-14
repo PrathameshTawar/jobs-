@@ -25,7 +25,10 @@ if (-not $NodePath) {
     $NodePath = "node.exe"
 }
 
-$ScriptPath = Join-Path $RepoDir "naukri-profile-refresh.js"
+$ScriptPath = Join-Path $RepoDir "bots\naukri-profile-refresh.js"
+if (-not (Test-Path $ScriptPath)) {
+    $ScriptPath = Join-Path $RepoDir "naukri-profile-refresh.js"
+}
 $Action = New-ScheduledTaskAction -Execute $NodePath -Argument "`"$ScriptPath`"" -WorkingDirectory $RepoDir
 $Trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours $IntervalHours)
 $Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries

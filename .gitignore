@@ -1,0 +1,30 @@
+# secrets & personal credentials
+.env
+.env.local
+*.local
+*.local.*
+
+# runtime outputs & SQLite databases
+*.log
+applications*.csv
+apply-state-*.json
+*.png
+applications/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+
+# saved browser profiles (contains session cookies)
+.*-chrome-profile/
+.*-apply-profile/
+
+# personal resume documents
+*.pdf
+
+# dependencies, archives & builds
+node_modules/
+*.zip
+.next/
+out/
+web/.next/
+web/out/

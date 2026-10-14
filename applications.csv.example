@@ -1,0 +1,4 @@
+Date,Site,Role,Company,Salary,Skills,JobLink
+"2026-10-01T10:30:00.000Z","LinkedIn","Full Stack Engineer Intern at Stripe","Stripe","₹45,000 / month","JavaScript, TypeScript, React, Node.js, SQL","https://www.linkedin.com/jobs/view/sample-01"
+"2026-10-03T14:15:00.000Z","Direct","Software Engineer Intern at Razorpay","Razorpay","₹50,000 / month","Python, FastAPI, PostgreSQL, Docker, Redis","https://careers.razorpay.com/sample-02"
+"2026-10-04T09:00:00.000Z","Naukri","Frontend Developer (React / Next.js) at Postman","Postman","₹40,000 / month","React, TypeScript, Redux, TailwindCSS","https://www.naukri.com/job-listings-sample-03"
