@@ -102,6 +102,8 @@ const CREDS = {
   jobbiePassword: g('JOBBIE_PASSWORD'),
   diceEmail: g('DICE_EMAIL') || g('EMAIL'),
   dicePassword: g('DICE_PASSWORD'),
+  rezifiEmail: g('REZIFI_EMAIL') || g('EMAIL'),
+  rezifiPassword: g('REZIFI_PASSWORD'),
 };
 
 const geminiKey = g('GEMINI_KEY');
