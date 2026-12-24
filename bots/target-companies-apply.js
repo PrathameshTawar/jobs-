@@ -67,13 +67,35 @@ async function launchBrowser(profileDir) {
     ],
   };
 
-  try {
-    return await chromium.launchPersistentContext(profileDir, {
-      channel: envChannel || 'chrome',
-      ...launchOptions,
-    });
-  } catch (err) {
-    return await chromium.launchPersistentContext(profileDir, launchOptions);
+  const isLocked = (e) => /existing browser session|profile is already in use|in use|ProcessSingleton/i.test(String((e && e.message) || e));
+
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    for (const file of ['lockfile', 'SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+      const lockPath = path.join(profileDir, file);
+      if (fs.existsSync(lockPath)) {
+        try { fs.unlinkSync(lockPath); } catch {}
+      }
+    }
+
+    try {
+      return await chromium.launchPersistentContext(profileDir, {
+        channel: envChannel || 'chrome',
+        ...launchOptions,
+      });
+    } catch (err) {
+      if (!isLocked(err)) {
+        try {
+          return await chromium.launchPersistentContext(profileDir, launchOptions);
+        } catch (err2) {
+          if (!isLocked(err2)) throw err2;
+        }
+      }
+      if (attempt === 5) {
+        throw new Error(`Chrome profile still in use after retries: ${err.message}`);
+      }
+      log(`[lock] Chrome profile busy — waiting 5s (attempt ${attempt}/5)...`);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
   }
 }
 
