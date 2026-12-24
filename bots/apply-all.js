@@ -1,11 +1,13 @@
 /**
  * bots/apply-all.js
- * Master orchestrator to run all 5 job application bots sequentially:
+ * Master orchestrator to run all 7 job application bots sequentially:
  * 1. Naukri Auto-Apply
  * 2. LinkedIn Easy Apply
  * 3. Indeed Auto-Apply
  * 4. Wellfound Auto-Apply
  * 5. Target Companies Apply
+ * 6. Jobbie.io Interviews & Jobs
+ * 7. Relocate.me International Jobs
  *
  * Catches errors per-platform so a failure or network hiccup in one
  * does not abort subsequent application runs.
@@ -76,6 +78,22 @@ const BOTS = [
       ...(IS_DRY_RUN ? ['--dry-run'] : []),
     ],
   },
+  {
+    name: 'Jobbie.io Interviews & Jobs',
+    script: 'jobbie-auto-apply.js',
+    getArgs: () => [
+      ...(IS_VISIBLE ? ['--visible'] : []),
+      ...(IS_DRY_RUN ? ['--dry-run'] : []),
+    ],
+  },
+  {
+    name: 'Relocate.me International Jobs',
+    script: 'relocate-auto-apply.js',
+    getArgs: () => [
+      ...(IS_VISIBLE ? ['--visible'] : []),
+      ...(IS_DRY_RUN ? ['--dry-run'] : []),
+    ],
+  },
 ];
 
 function runBot(bot) {
@@ -108,7 +126,7 @@ function runBot(bot) {
 
 async function main() {
   log(`================================================================`);
-  log(`Starting All 5 Application Bots Sequentially`);
+  log(`Starting All ${BOTS.length} Application Bots Sequentially`);
   log(`Mode: ${IS_DRY_RUN ? 'DRY-RUN' : 'LIVE'} | Visible: ${IS_VISIBLE}`);
   log(`Cooldown: Halved (7.5s - 15s)`);
   log(`================================================================`);
@@ -126,7 +144,7 @@ async function main() {
   }
 
   log(`================================================================`);
-  log(`All 5 Application Rounds Completed!`);
+  log(`All ${BOTS.length} Application Rounds Completed!`);
   for (const r of results) {
     log(`  - ${r.name}: ${r.code === 0 ? 'COMPLETED' : `EXITED (${r.code})`}`);
   }
