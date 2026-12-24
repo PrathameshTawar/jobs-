@@ -217,7 +217,8 @@ function executeCustomTask() {
     'linkedin-auto-apply.js': 'LinkedIn Auto Apply',
     'indeed-auto-apply.js': 'Indeed Auto Apply',
     'wellfound-auto-apply.js': 'Wellfound Auto Apply',
-    'target-companies-apply.js': 'Target Companies Apply'
+    'target-companies-apply.js': 'Target Companies Apply',
+    'apply-all.js': 'Apply to All 5 Platforms'
   };
 
   quickLaunch(script, args, scriptNames[script] || script);
