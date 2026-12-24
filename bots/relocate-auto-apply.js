@@ -116,6 +116,10 @@ async function launchBrowser() {
   }
 }
 
+function isSeniorRole(title) {
+  return /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|vice\s+president|head\s+of|chief|architect)\b/i.test(title || '');
+}
+
 function matchesKeywords(text, keywords) {
   if (!keywords || keywords.length === 0) return true;
   const lower = (text || '').toLowerCase();
@@ -176,6 +180,11 @@ async function run() {
 
       if (isUnpaid(job.fullText)) {
         log(`  -> [SKIP] Unpaid listing: "${job.title}"`);
+        continue;
+      }
+
+      if (isSeniorRole(job.title)) {
+        log(`  -> [SKIP] Senior/leadership role: "${job.title}"`);
         continue;
       }
 
