@@ -221,7 +221,8 @@ function executeCustomTask() {
     'jobbie-auto-apply.js': 'Jobbie.io Interviews & Jobs',
     'relocate-auto-apply.js': 'Relocate.me International Jobs',
     'dice-auto-apply.js': 'Dice.com Home Feed & Jobs',
-    'apply-all.js': 'Apply to All 8 Platforms'
+    'rezifi-auto-apply.js': 'Rezifi Discover Jobs',
+    'apply-all.js': 'Apply to All 9 Platforms'
   };
 
   quickLaunch(script, args, scriptNames[script] || script);
