@@ -166,6 +166,10 @@ async function ensureLoggedIn(page) {
   return false;
 }
 
+function isSeniorRole(title) {
+  return /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|vice\s+president|head\s+of|chief|architect)\b/i.test(title || '');
+}
+
 function matchesKeywords(text, keywords) {
   if (!keywords || keywords.length === 0) return true;
   const lower = (text || '').toLowerCase();
@@ -213,7 +217,7 @@ async function run() {
       await page.waitForTimeout(1000);
     }
 
-    const jobs = await page.evaluate(() => {
+    const extractDiceJobs = () => page.evaluate(() => {
       const results = [];
       const seen = new Set();
       const anchors = Array.from(document.querySelectorAll('a[href*="/job-detail/"]'));
@@ -235,6 +239,20 @@ async function run() {
       return results;
     });
 
+    let jobs = await extractDiceJobs();
+
+    if (jobs.length === 0) {
+      const q = encodeURIComponent(keywords[0] || 'Software Engineer');
+      log(`No cards extracted from /home-feed; falling back to Dice search: https://www.dice.com/jobs?q=${q}`);
+      await page.goto(`https://www.dice.com/jobs?q=${q}`, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+      await page.waitForTimeout(3000);
+      for (let s = 0; s < 2; s++) {
+        await page.evaluate(() => window.scrollBy(0, window.innerHeight));
+        await page.waitForTimeout(1000);
+      }
+      jobs = await extractDiceJobs();
+    }
+
     log(`Found ${jobs.length} job listings on Dice.com.`);
 
     for (const job of jobs) {
@@ -246,6 +264,11 @@ async function run() {
 
       if (isUnpaid(job.text)) {
         log(`  -> [SKIP] Unpaid listing: "${job.title}"`);
+        continue;
+      }
+
+      if (isSeniorRole(job.title)) {
+        log(`  -> [SKIP] Senior/leadership role: "${job.title}"`);
         continue;
       }
 
