@@ -40,6 +40,7 @@ const ALLOWED_SCRIPTS = new Set([
   'target-companies-apply.js',
   'jobbie-auto-apply.js',
   'relocate-auto-apply.js',
+  'dice-auto-apply.js',
   'apply-all.js',
   '__fixtures__/fake-bot.js',
   'fake-bot.js',
