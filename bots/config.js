@@ -98,6 +98,8 @@ const CREDS = {
   indeedPassword: g('INDEED_PASSWORD'),
   wellfoundEmail: g('WELLFOUND_EMAIL') || g('EMAIL'),
   wellfoundPassword: g('WELLFOUND_PASSWORD'),
+  jobbieEmail: g('JOBBIE_EMAIL') || g('EMAIL'),
+  jobbiePassword: g('JOBBIE_PASSWORD'),
 };
 
 const geminiKey = g('GEMINI_KEY');
