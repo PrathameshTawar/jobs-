@@ -355,7 +355,7 @@ async function handleApplyForm(page, roleTitle, companyName, jobUrl) {
       appendToCsv(roleTitle, companyName, 'N/A', CV.skills, jobUrl);
       log(`  -> [APPLIED] Submitted to "${roleTitle}" at ${companyName} (${count}/${DAILY_CAP} today)${success ? ' ✓ confirmed' : ''}`);
       await sendApplicationEmail({ platform: 'Wellfound', jobTitle: roleTitle, company: companyName, jobUrl, screenshotPath });
-      await pace(log, 'application submitted');   // 30-45s human-like gap
+      await pace(log, 'application submitted');   // 7.5-15s human-like gap (reduced by half)
       return true;
     }
 
