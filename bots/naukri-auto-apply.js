@@ -246,7 +246,7 @@ async function processSearchKeyword(ctx, page, keyword, sessionApplications) {
         if (res) {
           appliedCount++;
           sessionApplications.push({ title, company, url: page.url() });
-          await pace(log, 'application submitted');   // 30-45s human-like gap
+          await pace(log, 'application submitted');   // 7.5-15s human-like gap (reduced by half)
         }
       } else {
         // Click job title to open job detail tab
@@ -290,7 +290,7 @@ async function processSearchKeyword(ctx, page, keyword, sessionApplications) {
             if (res) {
               appliedCount++;
               sessionApplications.push({ title, company, url: finalUrl });
-              await pace(log, 'application submitted');   // 30-45s human-like gap
+              await pace(log, 'application submitted');   // 7.5-15s human-like gap (reduced by half)
             }
           }
         } else {
