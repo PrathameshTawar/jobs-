@@ -95,6 +95,9 @@ function matchRule(label, fieldType = 'input', cv = DEFAULT_CV, context = {}) {
   if (!isQualitativeExperience && /\b(?:how\s+many\s+years|total\s+years|years\s+of\s+experience|experience\s+in\s+years|years\s+exp|overall\s+experience)\b/i.test(l)) {
     return cv.yearsOfExperience || null;
   }
+  if (!isQualitativeExperience && /\b(?:months?\s+of\s+experience|additional\s+months|experience\s+in\s+months|total\s+additional\s+months)\b/i.test(l)) {
+    return '6';
+  }
 
   // Current role and company
   if (/\b(?:current\s*role|current\s*job\s*title|current\s*designation)\b/i.test(l)) return cv.currentRole || null;
