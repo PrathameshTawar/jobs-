@@ -13,8 +13,8 @@
 const { chromium } = require('playwright-core');
 const path = require('path');
 const fs = require('fs');
-const { CV, CREDS, searchKeywords, headless: envHeadless, browserChannel: envChannel } = require('./config');
-const { sendApplicationEmail, sendSummaryEmail } = require('./mailer');
+const { CV, CREDS, searchKeywords, searchLocation, headless: envHeadless, browserChannel: envChannel } = require('./config');
+const { sendApplicationEmail, sendSummaryEmail, sendExternalJobEmail } = require('./mailer');
 const { fillForm } = require('./form-filler');
 const { pace, isUnpaid } = require('./pace');
 
@@ -26,6 +26,10 @@ const APPLICATIONS_DIR = path.join(ROOT_DIR, 'applications');
 const ARGS = process.argv.slice(2);
 const IS_VISIBLE = ARGS.includes('--visible') || ARGS.includes('watch') || ARGS.includes('--watch');
 const IS_DRY_RUN = ARGS.includes('--dry-run');
+const ONLY_EASY_APPLY = ARGS.includes('--easy-apply-only');
+
+const emailArg = ARGS.find((arg) => arg.startsWith('--notify-email=') || arg.startsWith('--email='));
+const NOTIFY_EMAIL = emailArg ? emailArg.split('=').slice(1).join('=') : 'tawareprathamesh7@gmail.com';
 
 if (!fs.existsSync(APPLICATIONS_DIR)) {
   fs.mkdirSync(APPLICATIONS_DIR, { recursive: true });
@@ -51,22 +55,36 @@ async function launchBrowser() {
     ],
   };
 
-  // Clean up stale lock files from previous runs to prevent about:blank hangs
-  for (const file of ['lockfile', 'SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
-    const lockPath = path.join(PROFILE_DIR, file);
-    if (fs.existsSync(lockPath)) {
-      try { fs.unlinkSync(lockPath); } catch {}
-    }
-  }
+  const isLocked = (e) => /existing browser session|profile is already in use|in use|ProcessSingleton/i.test(String((e && e.message) || e));
 
-  try {
-    return await chromium.launchPersistentContext(PROFILE_DIR, {
-      channel: envChannel || 'chrome',
-      ...launchOptions,
-    });
-  } catch (err) {
-    log(`Warning: Launching with channel "${envChannel}" failed, falling back to bundled Chromium.`);
-    return await chromium.launchPersistentContext(PROFILE_DIR, launchOptions);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    // Clean up stale lock files from previous runs to prevent about:blank hangs
+    for (const file of ['lockfile', 'SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+      const lockPath = path.join(PROFILE_DIR, file);
+      if (fs.existsSync(lockPath)) {
+        try { fs.unlinkSync(lockPath); } catch {}
+      }
+    }
+
+    try {
+      return await chromium.launchPersistentContext(PROFILE_DIR, {
+        channel: envChannel || 'chrome',
+        ...launchOptions,
+      });
+    } catch (err) {
+      if (!isLocked(err)) {
+        try {
+          return await chromium.launchPersistentContext(PROFILE_DIR, launchOptions);
+        } catch (err2) {
+          if (!isLocked(err2)) throw err2;
+        }
+      }
+      if (attempt === 5) {
+        throw new Error(`LinkedIn Chrome profile still in use after retries: ${err.message}`);
+      }
+      log(`[lock] LinkedIn Chrome profile busy — waiting 5s (attempt ${attempt}/5)...`);
+      await new Promise((r) => setTimeout(r, 5000));
+    }
   }
 }
 
@@ -119,7 +137,7 @@ async function verifyLogin(ctx, page) {
 async function handleEasyApplyForm(page, jobTitle, companyName, jobUrl = '') {
   // Wait up to 8 seconds for the Easy Apply modal dialog to appear
   const modalHandle = await page.waitForSelector(
-    'div.jobs-easy-apply-modal, div.artdeco-modal[role="dialog"], div[role="dialog"]:has-text("Apply"), div[role="dialog"]:has-text("Easy Apply"), .jobs-easy-apply-content, div.artdeco-modal',
+    'dialog, [role="dialog"], div.jobs-easy-apply-modal, div.artdeco-modal[role="dialog"], div[role="dialog"], .jobs-easy-apply-content, div.artdeco-modal',
     { state: 'visible', timeout: 8000 }
   ).catch(() => null);
 
@@ -128,7 +146,7 @@ async function handleEasyApplyForm(page, jobTitle, companyName, jobUrl = '') {
     return false;
   }
 
-  const modal = page.locator('div.jobs-easy-apply-modal, div.artdeco-modal[role="dialog"], div[role="dialog"], .artdeco-modal').first();
+  const modal = page.locator('dialog, [role="dialog"], div.jobs-easy-apply-modal, div.artdeco-modal[role="dialog"], div[role="dialog"], .artdeco-modal').first();
 
   let stepCount = 0;
   const maxSteps = 12;
@@ -136,7 +154,10 @@ async function handleEasyApplyForm(page, jobTitle, companyName, jobUrl = '') {
 
   while (stepCount < maxSteps) {
     stepCount++;
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1000);
+    // Wait for internal modal loading spinner to finish if present
+    await page.waitForSelector('dialog [data-testid="loader"], .artdeco-loader', { state: 'detached', timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(500);
 
     // Auto fill all inputs using smart form filler
     await fillForm(modal, jobTitle, companyName, CV);
@@ -186,7 +207,7 @@ async function handleEasyApplyForm(page, jobTitle, companyName, jobUrl = '') {
       if (await closeBtn.isVisible().catch(() => false)) {
         await closeBtn.click().catch(() => {});
       }
-      await pace(log, 'application submitted');   // 30-45s human-like gap
+      await pace(log, 'application submitted');   // 7.5-15s human-like gap (reduced by half)
       return true;
     }
 
@@ -215,33 +236,50 @@ async function handleEasyApplyForm(page, jobTitle, companyName, jobUrl = '') {
   return false;
 }
 
-async function processSearchKeyword(ctx, page, keywordOrUrl, sessionApplications) {
+async function processSearchKeyword(ctx, page, keywordOrUrl, sessionApplications, sessionExternalJobs = []) {
   let isDirectUrl = keywordOrUrl.startsWith('http://') || keywordOrUrl.startsWith('https://');
   let searchUrl = keywordOrUrl;
   
   if (isDirectUrl) {
-    // Normalize /jobs/search-results/ to /jobs/search/ so LinkedIn loads the standard multi-card layout
-    searchUrl = searchUrl.replace('/jobs/search-results/', '/jobs/search/').replace(/([?&])currentJobId=\d+&?/, '$1');
     if (searchUrl.endsWith('?') || searchUrl.endsWith('&')) searchUrl = searchUrl.slice(0, -1);
   } else {
-    searchUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(keywordOrUrl)}&f_AL=true&f_E=1&f_JT=I&f_TPR=r180000&origin=JOB_SEARCH_PAGE_JOB_FILTER`;
+    // Include &f_AL=true ONLY if user specifically requested --easy-apply-only; otherwise discover ALL internships so non-Easy-Apply can be emailed
+    const easyApplyParam = ONLY_EASY_APPLY ? '&f_AL=true' : '';
+    const locParam = searchLocation ? `&location=${encodeURIComponent(searchLocation)}` : '';
+    // Use f_TPR=r604800 (past week) for broad, high-volume recent postings
+    searchUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(keywordOrUrl)}${locParam}${easyApplyParam}&f_TPR=r604800&origin=JOB_SEARCH_PAGE_JOB_FILTER`;
   }
 
   log(`--- LinkedIn Searching: "${keywordOrUrl}" -> ${searchUrl} ---`);
 
   await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForTimeout(3000);
+  
+  // Wait up to 15s for either legacy cards or AI-layout dismiss buttons to appear
+  await page.waitForSelector(
+    'button[aria-label*="Dismiss"][aria-label*="job"], .job-card-container, .jobs-search-results-list__list-item, div[data-job-id], li[data-occluded-item-urn]',
+    { state: 'visible', timeout: 15000 }
+  ).catch(() => null);
+
+  // Close any AI search info banner or toast if visible
+  const dismissToast = page.locator('button[aria-label="Dismiss"], button:has-text("Learn more") ~ button, div[role="alert"] button').first();
+  if (await dismissToast.isVisible().catch(() => false)) {
+    await dismissToast.click().catch(() => {});
+    await page.waitForTimeout(500);
+  }
 
   // Scroll jobs sidebar list to trigger lazy-loaded cards
-  const jobListContainer = page.locator('.jobs-search-results-list, div.jobs-search-results-list, .scaffold-layout__list-container, ul.jobs-search__results-list').first();
+  const jobListContainer = page.locator('.jobs-search-results-list, div.jobs-search-results-list, .scaffold-layout__list-container, ul.jobs-search__results-list, main').first();
   if (await jobListContainer.isVisible().catch(() => false)) {
-    for (const y of [300, 600, 900, 1200, 1800, 2400, 3000]) {
+    for (const y of [300, 600, 900, 1200, 1800, 2400]) {
       await jobListContainer.evaluate((el, scrollY) => el.scrollTo(0, scrollY), y).catch(() => {});
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(200);
     }
   }
 
-  const jobCards = await page.locator([
+  // Detect cards: either legacy card containers or new LinkedIn AI-search layout
+  let cardItems = [];
+
+  const legacyCards = await page.locator([
     '.job-card-container',
     '.jobs-search-results-list__list-item',
     'div[data-job-id]',
@@ -249,87 +287,191 @@ async function processSearchKeyword(ctx, page, keywordOrUrl, sessionApplications
     '.scaffold-layout__list-item',
     'li[data-occluded-item-urn]'
   ].join(', ')).all();
-  log(`Found ${jobCards.length} Easy Apply listings for search.`);
+
+  if (legacyCards.length > 0) {
+    cardItems = legacyCards.map((loc) => ({ type: 'legacy', locator: loc }));
+  } else {
+    // New LinkedIn AI-search layout (cards identified by their dismiss button)
+    const dismissBtns = await page.locator('button[aria-label*="Dismiss"][aria-label*="job"]').all();
+    for (const btn of dismissBtns) {
+      const aria = await btn.getAttribute('aria-label').catch(() => '');
+      if (aria) {
+        cardItems.push({ type: 'ai-layout', btnLocator: btn, aria });
+      }
+    }
+  }
+
+  log(`Found ${cardItems.length} internship listings for search (Easy Apply + External).`);
 
   const processed = new Set();
   let appliedCount = 0;
-  const limit = isDirectUrl ? Math.min(jobCards.length, 25) : Math.min(jobCards.length, 12);
+  let externalCount = 0;
+  const limit = isDirectUrl ? Math.min(cardItems.length, 25) : Math.min(cardItems.length, 15);
 
   for (let i = 0; i < limit; i++) {
-    const card = jobCards[i];
+    const item = cardItems[i];
     try {
-      await card.scrollIntoViewIfNeeded().catch(() => {});
-      await page.waitForTimeout(300);
+      let title = 'Internship';
+      let company = 'Company';
+      let jobListingUrl = '';
 
-      const titleEl = card.locator('.job-card-list__title, a.job-card-container__link, a[class*="title"], .job-card-square__title').first();
-      const companyEl = card.locator('.job-card-container__primary-description, .job-card-container__company-name, .job-card-container__subtitle').first();
+      if (item.type === 'ai-layout') {
+        const aria = item.aria;
+        const titleMatch = aria.match(/^Dismiss\s+(.*?)\s+job$/i);
+        title = titleMatch ? titleMatch[1].trim() : 'Internship';
 
-      const title = (await titleEl.textContent().catch(() => 'Internship')).trim();
-      const company = (await companyEl.textContent().catch(() => 'Company')).trim();
+        const cardButton = page.locator(`div[role="button"]:has(button[aria-label="${aria}"])`).first();
+        const text = await cardButton.innerText().catch(() => '');
+        const lines = text.split('\n').map((s) => s.trim()).filter(Boolean);
+        company = (lines.length > 2 ? lines[2] : (lines[1] || 'Company')).trim();
 
-      const key = `${title}::${company}`.toLowerCase();
-      if (processed.has(key)) continue;
-      processed.add(key);
+        const key = `${title}::${company}`.toLowerCase();
+        if (processed.has(key)) continue;
+        processed.add(key);
 
-      const cardText = (await card.textContent().catch(() => '')).toLowerCase();
-      if (cardText.includes('applied')) {
-        log(`[SKIP] Already applied on LinkedIn to "${title}" at ${company}`);
-        continue;
-      }
+        if (text.toLowerCase().includes('applied')) {
+          log(`[SKIP] Already applied on LinkedIn to "${title}" at ${company}`);
+          continue;
+        }
 
-      // Skip unpaid internships (paid-only filter)
-      if (isUnpaid(`${title} ${cardText}`)) {
-        log(`[SKIP] Unpaid internship listing skipped: "${title}" at ${company}`);
-        continue;
-      }
+        if (isUnpaid(`${title} ${text}`)) {
+          log(`[SKIP] Unpaid internship listing skipped: "${title}" at ${company}`);
+          continue;
+        }
 
-      // Click card title link to load job detail pane
-      const titleLink = card.locator('a.job-card-list__title, a.job-card-container__link, a[href*="/jobs/view"]').first();
-      if (await titleLink.isVisible().catch(() => false)) {
-        await titleLink.click().catch(() => titleLink.click({ force: true }));
+        // Click role="button" card container to load details in the right pane
+        await cardButton.click({ force: true }).catch(() => {});
+        await page.waitForTimeout(2500);
+
+        const pageUrl = page.url();
+        const idMatch = pageUrl.match(/currentJobId=(\d+)/) || pageUrl.match(/\/jobs\/view\/(\d+)/);
+        if (idMatch) {
+          jobListingUrl = `https://www.linkedin.com/jobs/view/${idMatch[1]}/`;
+        } else {
+          jobListingUrl = pageUrl;
+        }
       } else {
-        await card.click().catch(() => card.click({ force: true }));
-      }
-      await page.waitForTimeout(2500);
+        const card = item.locator;
+        await card.scrollIntoViewIfNeeded().catch(() => {});
+        await page.waitForTimeout(300);
 
-      // Inspect full job detail pane for unpaid terms
-      const detailPane = page.locator('.jobs-search__job-details, .jobs-description-content, div.job-view-layout, .jobs-details, .scaffold-layout__detail, .job-details-jobs-unified-top-card').first();
+        const titleEl = card.locator('.job-card-list__title, a.job-card-container__link, a[class*="title"], .job-card-square__title').first();
+        const companyEl = card.locator('.job-card-container__primary-description, .job-card-container__company-name, .job-card-container__subtitle').first();
+
+        title = (await titleEl.textContent().catch(() => 'Internship')).trim();
+        company = (await companyEl.textContent().catch(() => 'Company')).trim();
+
+        const key = `${title}::${company}`.toLowerCase();
+        if (processed.has(key)) continue;
+        processed.add(key);
+
+        const cardText = (await card.textContent().catch(() => '')).toLowerCase();
+        if (cardText.includes('applied')) {
+          log(`[SKIP] Already applied on LinkedIn to "${title}" at ${company}`);
+          continue;
+        }
+
+        if (isUnpaid(`${title} ${cardText}`)) {
+          log(`[SKIP] Unpaid internship listing skipped: "${title}" at ${company}`);
+          continue;
+        }
+
+        const titleLink = card.locator('a.job-card-list__title, a.job-card-container__link, a[href*="/jobs/view"]').first();
+        const href = await titleLink.getAttribute('href').catch(() => '');
+        if (href) {
+          const cleanHref = href.split('?')[0];
+          jobListingUrl = cleanHref.startsWith('http') ? cleanHref : `https://www.linkedin.com${cleanHref}`;
+        }
+        if (!jobListingUrl) {
+          const dataJobId = await card.getAttribute('data-job-id').catch(() => '');
+          if (dataJobId) jobListingUrl = `https://www.linkedin.com/jobs/view/${dataJobId}/`;
+        }
+
+        if (await titleLink.isVisible().catch(() => false)) {
+          await titleLink.click().catch(() => titleLink.click({ force: true }));
+        } else {
+          await card.click().catch(() => card.click({ force: true }));
+        }
+        await page.waitForTimeout(2500);
+
+        if (!jobListingUrl) jobListingUrl = page.url();
+      }
+
+      // Check full job details for unpaid listing
+      const detailPane = page.locator('.jobs-search__job-details, .jobs-description-content, div.job-view-layout, .jobs-details, .scaffold-layout__detail, .job-details-jobs-unified-top-card, main').first();
       const detailText = (await detailPane.textContent().catch(() => '')).toLowerCase();
       if (isUnpaid(detailText)) {
         log(`[SKIP] Unpaid internship description skipped: "${title}" at ${company}`);
         continue;
       }
 
-      // Scope directly inside the detailPane for the "Easy Apply" button
-      const applyBtn = detailPane.locator([
+      // Check for Easy Apply
+      const applyBtn = page.locator([
+        'button[aria-label*="Easy Apply to" i]',
+        'button[aria-label="Easy Apply to this job"]',
         'div.jobs-apply-button--top-card button:has-text("Easy Apply")',
         'div.jobs-s-apply button:has-text("Easy Apply")',
         'button.jobs-apply-button:has-text("Easy Apply")',
-        'button:has-text("Easy Apply")',
-        'button[aria-label*="Easy Apply" i]'
+        '.jobs-search__job-details button:has-text("Easy Apply")',
+        '.job-details-jobs-unified-top-card button:has-text("Easy Apply")'
       ].join(', ')).first();
 
-      if (await applyBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+      const hasEasyApply = await applyBtn.waitFor({ state: 'visible', timeout: 3500 }).then(() => true).catch(() => false);
+
+      if (hasEasyApply) {
+        // --- 1. EASY APPLY ---
+        log(`[EASY-APPLY] Found Easy Apply for "${title}" at ${company}`);
         await applyBtn.scrollIntoViewIfNeeded().catch(() => {});
         await applyBtn.click().catch(() => applyBtn.click({ force: true }));
-        const res = await handleEasyApplyForm(page, title, company, page.url());
+        const res = await handleEasyApplyForm(page, title, company, jobListingUrl);
         if (res) {
           appliedCount++;
-          sessionApplications.push({ title, company, url: page.url() });
+          sessionApplications.push({ title, company, url: jobListingUrl });
         }
       } else {
-        log(`[SKIP] External link or non-Easy Apply for "${title}" at ${company}`);
+        // --- 2. NO EASY APPLY (EXTERNAL APPLICATION) ---
+        log(`[NO EASY-APPLY] "${title}" at ${company} requires external application.`);
+        
+        let externalApplyUrl = '';
+        const extLinks = await page.locator('a[href*="/safety/go"], a:has-text("Go to company site"), a[href*="http"]:has-text("Apply"), a.jobs-apply-button').all();
+        for (const el of extLinks) {
+          let rawHref = await el.getAttribute('href').catch(() => '');
+          if (rawHref.includes('/safety/go')) {
+            const m = rawHref.match(/url=([^&]+)/);
+            if (m) rawHref = decodeURIComponent(m[1]);
+          }
+          if (rawHref.startsWith('http') && !rawHref.includes('linkedin.com/jobs/search') && !rawHref.includes('linkedin.com/safety/go')) {
+            externalApplyUrl = rawHref;
+            break;
+          }
+        }
+
+        const effectiveUrl = externalApplyUrl || jobListingUrl || page.url();
+        log(`  -> Sending application link to ${NOTIFY_EMAIL}: ${effectiveUrl}`);
+
+        externalCount++;
+        sessionExternalJobs.push({ title, company, url: effectiveUrl, linkedInUrl: jobListingUrl });
+
+        await sendExternalJobEmail({
+          platform: 'LinkedIn',
+          jobTitle: title,
+          company,
+          jobUrl: effectiveUrl,
+          recipientEmail: NOTIFY_EMAIL,
+        });
       }
     } catch (err) {
       log(`Warning: Error processing LinkedIn job #${i + 1}: ${err.message.split('\n')[0]}`);
     }
   }
 
-  log(`Completed LinkedIn search round: ${appliedCount} application(s) processed.\n`);
+  log(`Completed LinkedIn search round for "${keywordOrUrl}": ${appliedCount} Easy Apply submitted, ${externalCount} external link(s) recorded/emailed to ${NOTIFY_EMAIL}.\n`);
 }
 
 (async () => {
   log(`Starting LinkedIn Auto-Apply (Mode: ${IS_DRY_RUN ? 'DRY-RUN' : 'LIVE'}, Visible: ${IS_VISIBLE})`);
+  log(`Notification Email for non-Easy Apply links: ${NOTIFY_EMAIL}`);
+
   const ctx = await launchBrowser();
   await new Promise((r) => setTimeout(r, 1000));
   let page = ctx.pages()[0] || (await ctx.newPage());
@@ -341,17 +483,24 @@ async function processSearchKeyword(ctx, page, keywordOrUrl, sessionApplications
     let customUrl = customUrlArg ? customUrlArg.split('=').slice(1).join('=') : ARGS.find((arg) => arg.startsWith('http://') || arg.startsWith('https://'));
 
     const sessionApplications = [];
+    const sessionExternalJobs = [];
+
     if (customUrl) {
-      await processSearchKeyword(ctx, page, customUrl, sessionApplications);
+      await processSearchKeyword(ctx, page, customUrl, sessionApplications, sessionExternalJobs);
     } else {
       const keywords = searchKeywords.split(',').map((k) => k.trim()).filter(Boolean);
       for (const keyword of keywords) {
-        await processSearchKeyword(ctx, page, keyword, sessionApplications);
+        await processSearchKeyword(ctx, page, keyword, sessionApplications, sessionExternalJobs);
       }
     }
 
-    log('LinkedIn Auto-Apply session completed successfully.');
-    await sendSummaryEmail({ platform: 'LinkedIn', appliedCount: sessionApplications.length, applications: sessionApplications });
+    log(`LinkedIn Auto-Apply session completed successfully: ${sessionApplications.length} Easy Apply submitted, ${sessionExternalJobs.length} external links sent to ${NOTIFY_EMAIL}.`);
+    await sendSummaryEmail({
+      platform: 'LinkedIn',
+      appliedCount: sessionApplications.length,
+      applications: sessionApplications,
+      externalJobs: sessionExternalJobs,
+    });
   } catch (err) {
     log(`ERROR during LinkedIn auto-apply: ${err.message}`);
     process.exitCode = 1;
