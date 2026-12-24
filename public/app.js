@@ -220,7 +220,8 @@ function executeCustomTask() {
     'target-companies-apply.js': 'Target Companies Apply',
     'jobbie-auto-apply.js': 'Jobbie.io Interviews & Jobs',
     'relocate-auto-apply.js': 'Relocate.me International Jobs',
-    'apply-all.js': 'Apply to All 7 Platforms'
+    'dice-auto-apply.js': 'Dice.com Home Feed & Jobs',
+    'apply-all.js': 'Apply to All 8 Platforms'
   };
 
   quickLaunch(script, args, scriptNames[script] || script);
