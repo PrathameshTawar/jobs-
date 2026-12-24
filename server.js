@@ -38,6 +38,8 @@ const ALLOWED_SCRIPTS = new Set([
   'indeed-auto-apply.js',
   'wellfound-auto-apply.js',
   'target-companies-apply.js',
+  'jobbie-auto-apply.js',
+  'relocate-auto-apply.js',
   'apply-all.js',
   '__fixtures__/fake-bot.js',
   'fake-bot.js',
