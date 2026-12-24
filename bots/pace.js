@@ -13,18 +13,19 @@
  *   if (isUnpaid(description)) { ...skip... }
  */
 
-// ---- Rate Limiting & Cooldown ---------------------------------------------
-const MIN_DELAY_MS = 15000;  // 15s standard cooldown
-const MAX_DELAY_MS = 30000;  // 30s max cooldown
+// ---- Rate Limiting & Cooldown (Reduced by half after successful application) ----
+const MIN_DELAY_MS = process.env.COOLDOWN_MIN_MS ? Number(process.env.COOLDOWN_MIN_MS) : 7500;  // 7.5s standard cooldown (halved from 15s)
+const MAX_DELAY_MS = process.env.COOLDOWN_MAX_MS ? Number(process.env.COOLDOWN_MAX_MS) : 15000; // 15s max cooldown (halved from 30s)
 
 /**
  * Throttle requests to respect server load and platform rate limits.
  * @param {Function} [log]  Logger callback
  * @param {string} [label]  Context label for log message
+ * @param {number} [customMs] Optional custom delay in ms
  * @returns {Promise<number>} Milliseconds waited
  */
-async function rateLimitCooldown(log, label = '') {
-  const ms = Math.floor(MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS));
+async function rateLimitCooldown(log, label = '', customMs = null) {
+  const ms = typeof customMs === 'number' ? customMs : Math.floor(MIN_DELAY_MS + Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS));
   const secs = Math.round(ms / 1000);
   const suffix = label ? ` after ${label}` : '';
   if (typeof log === 'function') log(`[rate-limit] cooling down ${secs}s${suffix}...`);
