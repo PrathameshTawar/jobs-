@@ -163,8 +163,19 @@ async function verifyLogin(ctx, page) {
 
   log('Session expired or not logged in. Navigating to Indeed login page...');
   page = await recoverPage(ctx, page);
-  await page.goto('https://secure.indeed.com/account/login', { waitUntil: 'domcontentloaded', timeout: 60000 })
-    .catch((err) => log(`(login page nav: ${err.message.split('\n')[0]})`));
+  // Go via in.indeed.com first to avoid ERR_ABORTED on secure.indeed.com direct nav
+  await page.goto('https://in.indeed.com/', { waitUntil: 'domcontentloaded', timeout: 60000 })
+    .catch((err) => log(`(homepage nav: ${err.message.split('\n')[0]})`));
+  await sleep(2000);
+  // Click Sign In from homepage to avoid bot detection
+  const signInLink = page.locator('a[href*="login"], a:has-text("Sign in"), a:has-text("Log in")').first();
+  if (await signInLink.isVisible({ timeout: 5000 }).catch(() => false)) {
+    await signInLink.click().catch(() => {});
+    await sleep(2000);
+  } else {
+    await page.goto('https://in.indeed.com/account/login', { waitUntil: 'domcontentloaded', timeout: 60000 })
+      .catch((err) => log(`(login page nav: ${err.message.split('\n')[0]})`));
+  }
   await sleep(2000);
   await checkAndWaitCloudflare(page);
 
@@ -274,7 +285,7 @@ async function handleIndeedApplyForm(targetPage, jobTitle, companyName, jobUrl =
       await targetPage.screenshot({ path: screenshotPath }).catch(() => {});
       log(`[APPLIED] Indeed application submitted for "${jobTitle}" at ${companyName} (Proof: ${path.basename(screenshotPath)})`);
       await sendApplicationEmail({ platform: 'Indeed', jobTitle, company: companyName, screenshotPath, jobUrl });
-      await pace(log, 'application submitted');   // 30-45s human-like gap
+      await pace(log, 'application submitted');   // 7.5-15s human-like gap (reduced by half)
       return true;
     }
 
