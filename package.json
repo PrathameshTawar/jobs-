@@ -17,6 +17,7 @@
     "apply:target": "node bots/target-companies-apply.js --visible",
     "apply:jobbie": "node bots/jobbie-auto-apply.js --visible",
     "apply:relocate": "node bots/relocate-auto-apply.js --visible",
+    "apply:dice": "node bots/dice-auto-apply.js --visible",
     "apply:all": "node bots/apply-all.js --visible",
     "apply:dry-run": "node bots/naukri-auto-apply.js --dry-run --visible",
     "setup-task": "powershell -ExecutionPolicy Bypass -File setup-task.ps1",
