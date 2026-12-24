@@ -1,6 +1,6 @@
 /**
  * bots/apply-all.js
- * Master orchestrator to run all 7 job application bots sequentially:
+ * Master orchestrator to run all 8 job application bots sequentially:
  * 1. Naukri Auto-Apply
  * 2. LinkedIn Easy Apply
  * 3. Indeed Auto-Apply
@@ -8,6 +8,7 @@
  * 5. Target Companies Apply
  * 6. Jobbie.io Interviews & Jobs
  * 7. Relocate.me International Jobs
+ * 8. Dice.com Home Feed & Jobs
  *
  * Catches errors per-platform so a failure or network hiccup in one
  * does not abort subsequent application runs.
@@ -89,6 +90,14 @@ const BOTS = [
   {
     name: 'Relocate.me International Jobs',
     script: 'relocate-auto-apply.js',
+    getArgs: () => [
+      ...(IS_VISIBLE ? ['--visible'] : []),
+      ...(IS_DRY_RUN ? ['--dry-run'] : []),
+    ],
+  },
+  {
+    name: 'Dice.com Home Feed & Jobs',
+    script: 'dice-auto-apply.js',
     getArgs: () => [
       ...(IS_VISIBLE ? ['--visible'] : []),
       ...(IS_DRY_RUN ? ['--dry-run'] : []),
